@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styled from "styled-components";
+import VersionInfo from "@/components/VersionInfo";
 
 const Bar = styled.header`
   display: flex;
@@ -59,6 +60,9 @@ const Tab = styled(Link)<{ $on: boolean }>`
 const Right = styled.div`
   margin-left: auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
   @media (max-width: 640px) { margin-left: 0; width: 100%; }
 `;
 
@@ -78,7 +82,7 @@ export default function NavBar({ right }: { right?: React.ReactNode }) {
         <Tab href="/" $on={path === "/"}>สร้างโปรเจค</Tab>
         <Tab href="/dashboard" $on={path.startsWith("/dashboard") || path.startsWith("/d/")}>Dashboard</Tab>
       </Tabs>
-      {right && <Right>{right}</Right>}
+      <Right><VersionInfo />{right}</Right>
     </Bar>
   );
 }
