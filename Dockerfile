@@ -1,6 +1,8 @@
 # Next.js + arduino-cli + ESP32 core สำหรับคอมไพล์บนเซิร์ฟเวอร์
 FROM node:22-bookworm
 
+RUN corepack enable
+
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates python3 \
  && rm -rf /var/lib/apt/lists/*
 
@@ -15,11 +17,11 @@ RUN arduino-cli config init \
  && arduino-cli lib install "PubSubClient" "DHT sensor library" "Adafruit Unified Sensor" "ArduinoJson"
 
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile
 COPY . .
-RUN npm run build
+RUN yarn build
 
 ENV NODE_ENV=production PORT=3000 NEXT_TELEMETRY_DISABLED=1
 EXPOSE 3000
-CMD ["npm", "start"]
+CMD ["yarn", "start"]

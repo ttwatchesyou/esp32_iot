@@ -226,7 +226,8 @@ export function generateCode(pins: PinConfig[], boardLabel: string, cloud?: Clou
     L.push('  else Serial.println("ต่อ WiFi ไม่ได้ จะลองใหม่อัตโนมัติ");');
     if (cloud.mqtt.tls) L.push("  net.setInsecure();");
     L.push("  mqtt.setServer(MQTT_HOST, MQTT_PORT);");
-    L.push("  mqtt.setBufferSize(1024);");
+    L.push("  // Config โตขึ้นตามจำนวน GPIO: กัน publish/receive ล้มเหลวเมื่อเกิน buffer เริ่มต้น 1 KB");
+    L.push("  mqtt.setBufferSize(strlen(CONFIG_JSON) + 256 > 1024 ? strlen(CONFIG_JSON) + 256 : 1024);");
     L.push("  mqtt.setCallback(onMessage);");
     if (schedules.length) L.push('  configTime(7 * 3600, 0, "pool.ntp.org", "time.nist.gov");');
   }

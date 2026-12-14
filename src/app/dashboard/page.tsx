@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Input, Popconfirm } from "antd";
+import { Button, Input, Popconfirm, Skeleton } from "antd";
 import { ArrowRightOutlined, DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import styled from "styled-components";
 import NavBar from "@/components/NavBar";
@@ -68,8 +68,9 @@ export default function MyBoards() {
   const router = useRouter();
   const [list, setList] = useState<LocalDevice[]>([]);
   const [uid, setUid] = useState("");
+  const [ready, setReady] = useState(false);
 
-  useEffect(() => setList(listLocalDevices()), []);
+  useEffect(() => { setList(listLocalDevices()); setReady(true); }, []);
 
   const go = (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,7 +92,7 @@ export default function MyBoards() {
         </Button>
       </Open>
 
-      {list.length === 0 ? (
+      {!ready ? <List>{Array.from({ length: 3 }, (_, i) => <Item key={i}><Skeleton active title paragraph={{ rows: 1 }} /></Item>)}</List> : list.length === 0 ? (
         <Empty>
           ยังไม่มีบอร์ดที่เคยเปิดบนเครื่องนี้
           <Link href="/"><Button icon={<PlusOutlined />}>ลงทะเบียนบอร์ดใหม่</Button></Link>

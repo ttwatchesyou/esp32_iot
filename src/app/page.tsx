@@ -22,6 +22,7 @@ import { generateCode, type CloudConfig, type PinConfig } from "@/lib/codegen";
 import { DEVICE_PRESETS } from "@/lib/presets";
 import { newAutomationRule, newScheduleRule, type AutomationRule, type ScheduleRule } from "@/lib/iotFeatures";
 import { DownloadOutlined } from "@ant-design/icons";
+import { cacheCode, cachedCode } from "@/lib/codeCache";
 
 /* ================= styled ================= */
 
@@ -285,6 +286,42 @@ const WifiCard = styled.section`
   }
 `;
 
+const RuleRow = styled.div`
+  display: grid;
+  grid-template-columns: auto 96px 60px 110px auto 96px 76px auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  .ant-input-number, .ant-select { width: 100%; min-width: 0; }
+  @media (max-width: 760px) {
+    grid-template-columns: auto minmax(0, 1fr) 60px minmax(0, 1fr);
+    .rule-delete { grid-column: 1 / -1; justify-self: start; }
+  }
+  @media (max-width: 440px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    .rule-label { grid-column: 1 / -1; }
+    .rule-delete { width: 100%; }
+  }
+`;
+
+const ScheduleRow = styled.div`
+  display: grid;
+  grid-template-columns: auto 96px auto 72px 14px 72px 76px auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  .ant-input-number, .ant-select { width: 100%; min-width: 0; }
+  @media (max-width: 560px) {
+    grid-template-columns: auto minmax(0, 1fr) auto 72px 14px 72px;
+    .rule-delete { grid-column: 1 / -1; justify-self: start; }
+  }
+  @media (max-width: 400px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    .schedule-time-label { grid-column: 1 / -1; }
+    .rule-delete { width: 100%; }
+  }
+`;
+
 /* ----- step 4 ----- */
 
 const UploadHero = styled.div<{ $done: boolean }>`
@@ -371,6 +408,7 @@ export default function WizardPage() {
   const [origin, setOrigin] = useState("");
   const [noCompiler, setNoCompiler] = useState(false);
   const [registering, setRegistering] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [code, setCode] = useState("");
   const [loaded, setLoaded] = useState(false);
 
@@ -436,10 +474,10 @@ export default function WizardPage() {
 
   /** ลงทะเบียนบอร์ด: ผูก UID กับข้อมูลบอร์ด แล้วประกาศขึ้น MQTT broker (เปิด /d/<uid> จากที่ไหนก็เห็น) */
   const boardConfig = (): BoardConfig => ({ v: 1, name: projectName || "บอร์ดของฉัน", board: board.label, mac: esp.mac ?? undefined, pins, timer: timerOn, counterGpio: counterOn ? counterGpio ?? undefined : undefined, automation, schedules });
-  const registerBoard = async () => {
+  const registerBoard = async (config = boardConfig()) => {
     const outs: Record<number, number> = {};
     pins.forEach((p) => { if (DEVICE_TYPES[p.type].mode === "OUTPUT") outs[p.gpio] = initialOutput(p); });
-    await publishConfig(uid, boardConfig(), outs);
+    await publishConfig(uid, config, outs);
     saveLocalDevice({ uid, name: projectName || "บอร์ดของฉัน" });
   };
 
@@ -448,26 +486,27 @@ export default function WizardPage() {
     if (dupCount) return message.warning("มีเลขขาซ้ำกัน ใช้ได้แถวละ 1 ขา");
     if (counterOn && (counterGpio === null || !Number.isInteger(counterGpio))) return message.warning("เลือก GPIO สำหรับ Counter");
     if (counterOn && pins.some((p) => p.gpio === counterGpio)) return message.warning("GPIO ของ Counter ต้องไม่ซ้ำกับขาที่ตั้งค่าไว้");
-    let cloud: CloudConfig | undefined;
-    if (cloudOn) {
-      if (!ssid.trim()) return message.warning("ใส่ชื่อ WiFi เพื่อใช้ Dashboard หรือปิดตัวเลือก Dashboard");
-      setRegistering(true);
-      try {
-        await registerBoard();
+    setGenerating(true);
+    try {
+      let cloud: CloudConfig | undefined;
+      const config = boardConfig();
+      if (cloudOn) {
+        if (!ssid.trim()) return message.warning("ใส่ชื่อ WiFi เพื่อใช้ Dashboard หรือปิดตัวเลือก Dashboard");
         const { encodeConfig } = await import("@/lib/mqttConfig");
-        cloud = {
-          ssid, password: wifiPass, uid, configJson: encodeConfig(boardConfig()),
-          mqtt: { host: MQTT.host, port: MQTT.port, tls: MQTT.tls, username: MQTT.username, password: MQTT.password, prefix: MQTT.prefix },
-        };
-      } catch (e) {
-        return message.error(`ลงทะเบียนบอร์ดไม่สำเร็จ: ${(e as Error).message}`);
-      } finally {
-        setRegistering(false);
+        cloud = { ssid, password: wifiPass, uid, configJson: encodeConfig(config), mqtt: { host: MQTT.host, port: MQTT.port, tls: MQTT.tls, username: MQTT.username, password: MQTT.password, prefix: MQTT.prefix } };
       }
-    }
-    setCode(generateCode(pins, board.label, cloud, { timer: timerOn, counterGpio: counterOn ? counterGpio ?? undefined : undefined, automation, schedules }));
-    setUploaded(false);
-    setStep(2);
+      const addons = { timer: timerOn, counterGpio: counterOn ? counterGpio ?? undefined : undefined, automation, schedules };
+      const cacheKey = JSON.stringify({ pins, board: board.id, cloud, addons });
+      const nextCode = cachedCode(cacheKey) ?? generateCode(pins, board.label, cloud, addons);
+      cacheCode(cacheKey, nextCode);
+      setCode(nextCode);
+      setUploaded(false);
+      setStep(2);
+      if (cloudOn) {
+        setRegistering(true);
+        void registerBoard(config).catch((e) => message.warning(`สร้างโค้ดแล้ว แต่ยัง sync Dashboard ไม่สำเร็จ: ${(e as Error).message}`)).finally(() => setRegistering(false));
+      }
+    } finally { setGenerating(false); }
   };
 
   const downloadIno = () => {
@@ -547,7 +586,7 @@ export default function WizardPage() {
       <Stepper aria-label="ขั้นตอน">
         {STEPS.map((label, i) => (
           <StepItem key={label} $state={stateOf(i)} aria-current={i === step ? "step" : undefined}>
-            <button type="button" onClick={() => setStep(i)} disabled={!canGo(i) || busy}>
+            <button type="button" onClick={() => setStep(i)} disabled={!canGo(i) || busy || generating}>
               <Dot $state={stateOf(i)}>{i < step ? <CheckOutlined /> : i + 1}</Dot>
               <StepLabel $state={stateOf(i)}>{label}</StepLabel>
             </button>
@@ -623,7 +662,7 @@ export default function WizardPage() {
             </Title>
             <PinForm rows={rows} onChange={(r) => { setRows(r); setUploaded(false); }} />
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {DEVICE_PRESETS.map((preset) => <Button key={preset.id} onClick={() => { setRows((current) => [...current, ...preset.rows]); setUploaded(false); }} title={preset.note}>{preset.name}</Button>)}
+              {DEVICE_PRESETS.map((preset) => <Button key={preset.id} disabled={busy || generating} onClick={() => { setRows((current) => [...current, ...preset.rows]); setUploaded(false); }} title={preset.note}>{preset.name}</Button>)}
             </div>
 
             <WifiCard>
@@ -697,19 +736,19 @@ export default function WizardPage() {
             </WifiCard>
             <WifiCard>
               <header><div><h3>Automation</h3><p>ESP32 ตรวจค่า Analog ทุกวินาที แล้วสั่งขาออกเอง</p></div><Button onClick={() => setAutomation((v) => [...v, newAutomationRule()])}>เพิ่มกฎ</Button></header>
-              {automation.map((r) => <div key={r.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                <span>เมื่อ GPIO</span><InputNumber value={r.inputGpio} onChange={(v) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, inputGpio: Number(v) } : x))} />
+              {automation.map((r) => <RuleRow key={r.id}>
+                <span className="rule-label">เมื่อ GPIO</span><InputNumber value={r.inputGpio} onChange={(v) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, inputGpio: Number(v) } : x))} />
                 <Select value={r.operator} style={{ width: 60 }} options={[">", "<", "="].map((value) => ({ value }))} onChange={(operator) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, operator } : x))} />
                 <InputNumber value={r.threshold} onChange={(v) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, threshold: Number(v) } : x))} />
-                <span>สั่ง GPIO</span><InputNumber value={r.outputGpio} onChange={(v) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, outputGpio: Number(v) } : x))} />
-                <Select value={r.value} style={{ width: 75 }} options={[{ value: 1, label: "เปิด" }, { value: 0, label: "ปิด" }]} onChange={(value) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, value } : x))} /><Button danger onClick={() => setAutomation((a) => a.filter((x) => x.id !== r.id))}>ลบ</Button>
-              </div>)}
+                <span className="rule-label">สั่ง GPIO</span><InputNumber value={r.outputGpio} onChange={(v) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, outputGpio: Number(v) } : x))} />
+                <Select value={r.value} style={{ width: 75 }} options={[{ value: 1, label: "เปิด" }, { value: 0, label: "ปิด" }]} onChange={(value) => setAutomation((a) => a.map((x) => x.id === r.id ? { ...x, value } : x))} /><Button className="rule-delete" danger onClick={() => setAutomation((a) => a.filter((x) => x.id !== r.id))}>ลบ</Button>
+              </RuleRow>)}
             </WifiCard>
             <WifiCard>
               <header><div><h3>Schedule</h3><p>ใช้เวลา NTP (UTC+7) บน ESP32 — ทำงานแม้ไม่เปิด Dashboard</p></div><Button onClick={() => setSchedules((v) => [...v, newScheduleRule()])}>เพิ่มเวลา</Button></header>
-              {schedules.map((r) => <div key={r.id} style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-                <span>GPIO</span><InputNumber value={r.outputGpio} onChange={(v) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, outputGpio: Number(v) } : x))} /><span>เวลา</span><InputNumber min={0} max={23} value={r.hour} onChange={(v) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, hour: Number(v) } : x))} /><span>:</span><InputNumber min={0} max={59} value={r.minute} onChange={(v) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, minute: Number(v) } : x))} /><Select value={r.value} style={{ width: 75 }} options={[{ value: 1, label: "เปิด" }, { value: 0, label: "ปิด" }]} onChange={(value) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, value } : x))} /><Button danger onClick={() => setSchedules((a) => a.filter((x) => x.id !== r.id))}>ลบ</Button>
-              </div>)}
+              {schedules.map((r) => <ScheduleRow key={r.id}>
+                <span>GPIO</span><InputNumber value={r.outputGpio} onChange={(v) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, outputGpio: Number(v) } : x))} /><span className="schedule-time-label">เวลา</span><InputNumber min={0} max={23} value={r.hour} onChange={(v) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, hour: Number(v) } : x))} /><span>:</span><InputNumber min={0} max={59} value={r.minute} onChange={(v) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, minute: Number(v) } : x))} /><Select value={r.value} style={{ width: 75 }} options={[{ value: 1, label: "เปิด" }, { value: 0, label: "ปิด" }]} onChange={(value) => setSchedules((a) => a.map((x) => x.id === r.id ? { ...x, value } : x))} /><Button className="rule-delete" danger onClick={() => setSchedules((a) => a.filter((x) => x.id !== r.id))}>ลบ</Button>
+              </ScheduleRow>)}
             </WifiCard>
           </>
         )}
@@ -828,16 +867,16 @@ export default function WizardPage() {
 
       <Footer>
         <Button size="large" icon={<ArrowLeftOutlined />} onClick={() => setStep((s) => s - 1)}
-          style={{ visibility: step === 0 ? "hidden" : "visible" }} disabled={busy}>
+          style={{ visibility: step === 0 ? "hidden" : "visible" }} disabled={busy || generating}>
           ย้อนกลับ
         </Button>
-        {step === 0 && <BigBtn type="primary" onClick={() => setStep(1)}>ถัดไป: ตั้งค่าขา <ArrowRightOutlined /></BigBtn>}
+        {step === 0 && <BigBtn type="primary" disabled={generating} onClick={() => setStep(1)}>ถัดไป: ตั้งค่าขา <ArrowRightOutlined /></BigBtn>}
         {step === 1 && (
-          <BigBtn type="primary" onClick={genAndNext} disabled={!rows.length} loading={registering}>
-            เจนโค้ด <ArrowRightOutlined />
+          <BigBtn type="primary" onClick={genAndNext} disabled={!rows.length || busy || generating} loading={generating || registering}>
+            {generating ? "กำลังสร้างโค้ด…" : registering ? "กำลัง sync Dashboard…" : "เจนโค้ด"} {!generating && !registering && <ArrowRightOutlined />}
           </BigBtn>
         )}
-        {step === 2 && <BigBtn type="primary" onClick={() => setStep(3)}>ถัดไป: อัปโหลด <ArrowRightOutlined /></BigBtn>}
+        {step === 2 && <BigBtn type="primary" disabled={generating} onClick={() => setStep(3)}>ถัดไป: อัปโหลด <ArrowRightOutlined /></BigBtn>}
         {step === 3 && (
           <Button size="large" onClick={() => { setStep(1); setUploaded(false); }} disabled={busy}>แก้ไขขาอีกครั้ง</Button>
         )}

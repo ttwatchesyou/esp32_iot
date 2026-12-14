@@ -29,7 +29,6 @@ declare module "styled-components" {
 }
 
 const GlobalStyle = createGlobalStyle`
-  @import url('https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600&family=Sarabun:wght@400;500&family=JetBrains+Mono&display=swap');
   *, *::before, *::after { box-sizing: border-box; }
   html, body { min-height: 100%; background: ${({ theme }) => theme.bg}; color: ${({ theme }) => theme.text}; }
   body { font-family: 'Sarabun', system-ui, sans-serif; }

@@ -10,6 +10,8 @@ const Bar = styled.header`
   align-items: center;
   gap: 12px 20px;
   padding: 22px 0 18px;
+  min-width: 0;
+  @media (max-width: 640px) { gap: 10px; }
 `;
 
 const Brand = styled(Link)`
@@ -19,6 +21,8 @@ const Brand = styled(Link)`
   font: 600 19px 'Prompt', sans-serif;
   color: ${({ theme }) => theme.text};
   text-decoration: none;
+  min-width: 0;
+  @media (max-width: 400px) { font-size: 16px; gap: 8px; }
 `;
 
 const Logo = styled.span`
@@ -36,6 +40,8 @@ const Tabs = styled.nav`
   padding: 4px;
   border-radius: 12px;
   background: ${({ theme }) => theme.panelAlt};
+  max-width: 100%;
+  @media (max-width: 400px) { width: 100%; }
 `;
 
 const Tab = styled(Link)<{ $on: boolean }>`
@@ -47,10 +53,13 @@ const Tab = styled(Link)<{ $on: boolean }>`
   background: ${({ theme, $on }) => ($on ? theme.panel : "transparent")};
   box-shadow: ${({ $on }) => ($on ? "0 1px 3px rgba(59,47,37,0.12)" : "none")};
   &:hover { color: ${({ theme }) => theme.text}; }
+  @media (max-width: 400px) { flex: 1; padding: 8px 10px; text-align: center; font-size: 13px; }
 `;
 
 const Right = styled.div`
   margin-left: auto;
+  min-width: 0;
+  @media (max-width: 640px) { margin-left: 0; width: 100%; }
 `;
 
 export default function NavBar({ right }: { right?: React.ReactNode }) {

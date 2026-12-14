@@ -43,8 +43,8 @@ arduino-cli lib install "PubSubClient" "DHT sensor library" "Adafruit Unified Se
 ### 2) รันเว็บ
 
 ```bash
-npm install
-npm run dev
+yarn install --frozen-lockfile
+yarn dev
 # เปิด http://localhost:3000 ด้วย Chrome หรือ Edge
 ```
 

@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { App, Button, Popover, QRCode, Spin } from "antd";
+import { App, Button, Popover, QRCode, Skeleton } from "antd";
 import { CopyOutlined, QrcodeOutlined } from "@ant-design/icons";
 import styled from "styled-components";
 import NavBar from "@/components/NavBar";
@@ -27,10 +27,11 @@ const Head = styled.div`
   align-items: center;
   gap: 12px;
   margin-bottom: 20px;
-  .t { margin-right: auto; }
-  h1 { margin: 0; font: 600 26px 'Prompt', sans-serif; }
-  small { display: block; margin-top: 4px; font-size: 13px; color: ${({ theme }) => theme.muted}; }
-  code { font-family: ${({ theme }) => theme.mono}; }
+  .t { margin-right: auto; min-width: 0; }
+  h1 { margin: 0; font: 600 26px 'Prompt', sans-serif; overflow-wrap: anywhere; }
+  small { display: block; margin-top: 4px; font-size: 13px; color: ${({ theme }) => theme.muted}; overflow-wrap: anywhere; }
+  code { font-family: ${({ theme }) => theme.mono}; overflow-wrap: anywhere; }
+  @media (max-width: 640px) { h1 { font-size: 22px; } .t { flex-basis: 100%; } }
 `;
 
 const Pill = styled.span<{ $tone: "ok" | "bad" | "wait" }>`
@@ -86,6 +87,8 @@ const Empty = styled.div`
   h2 { margin: 0; font: 600 22px 'Prompt', sans-serif; }
   p { margin: 0; color: ${({ theme }) => theme.muted}; max-width: 480px; line-height: 1.7; }
 `;
+
+const LoadingGrid = () => <Grid>{Array.from({ length: 4 }, (_, i) => <div key={i} style={{ padding: 20, borderRadius: 22, border: "1px solid #E2D5C1" }}><Skeleton active title={{ width: "55%" }} paragraph={{ rows: 3 }} /></div>)}</Grid>;
 
 export default function BoardDashboard({ params }: { params: Promise<{ uid: string }> }) {
   const { uid: rawUid } = use(params);
@@ -148,9 +151,7 @@ export default function BoardDashboard({ params }: { params: Promise<{ uid: stri
             : "อาจพิมพ์ UID ผิด หรือบอร์ดยังไม่เคยลงทะเบียน/ออนไลน์ — เปิดไฟเลี้ยงบอร์ดแล้วรอสักครู่ หน้านี้จะอัปเดตเอง"}
         </p>
       </Empty>
-    ) : (
-      <Spin style={{ display: "block", margin: "80px auto" }} />
-    );
+    ) : <LoadingGrid />;
   } else {
     body = (
       <>

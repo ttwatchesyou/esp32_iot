@@ -24,12 +24,14 @@ export function migrateRow(r: PinRow & { mode?: string }): PinRow {
   return { ...r, type: r.mode === "INPUT" ? "button" : "switch" };
 }
 
-const COLS = "100px minmax(120px, 1fr) 130px 250px 300px 40px";
+/* Keep the minimum content width below the wizard card width; the delete column stays inside. */
+const COLS = "96px minmax(120px, 1fr) 120px minmax(200px, 1.4fr) minmax(220px, 1.25fr) 40px";
 
 const List = styled.div`
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
 `;
 
 const Head = styled.div`
@@ -39,7 +41,8 @@ const Head = styled.div`
   padding: 0 16px;
   font-size: 13px;
   color: ${({ theme }) => theme.muted};
-  @media (max-width: 960px) { display: none; }
+  /* ตารางเต็มต้องใช้พื้นที่มากกว่าที่ card มีจริง (รวม padding/gap แล้ว) */
+  @media (max-width: 1120px) { display: none; }
 `;
 
 const Row = styled.div<{ $out: boolean; $err: boolean }>`
@@ -52,12 +55,18 @@ const Row = styled.div<{ $out: boolean; $err: boolean }>`
   border: 1.5px solid ${({ $err, $out }) => ($err ? "#C9786E" : $out ? "#E3CDB5" : "#CBD4B6")};
   background: ${({ theme, $out }) => ($out ? theme.accentSoft : theme.successSoft)};
   .lbl { display: none; font-size: 12px; color: ${({ theme }) => theme.muted}; }
-  @media (max-width: 960px) {
-    grid-template-columns: 1fr 1fr 40px;
+  @media (max-width: 1120px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
     .lbl { display: block; margin-bottom: 4px; }
     .f-name { grid-column: 2 / 3; }
+    .f-unit { grid-column: 1 / 3; }
     .f-type, .f-val { grid-column: 1 / 4; }
     .f-del { grid-row: 1; grid-column: 3; }
+  }
+  @media (max-width: 480px) {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    .f-name, .f-unit, .f-type, .f-val { grid-column: 1 / 3; }
+    .f-del { grid-row: 1; grid-column: 2; }
   }
 `;
 
@@ -142,7 +151,7 @@ export default function PinForm({ rows, onChange }: Props) {
                 <Input value={r.name} onChange={(e) => update(r.id, { name: e.target.value })}
                   placeholder="เช่น ไฟห้องนอน" aria-label="ชื่อเรียก" size="large" />
               </div>
-              <div>
+              <div className="f-unit">
                 <div className="lbl">หน่วย</div>
                 <Input value={r.unit ?? ""} onChange={(e) => update(r.id, { unit: e.target.value })}
                   placeholder="°C, %, lux" aria-label="หน่วยของค่า" size="large" />
